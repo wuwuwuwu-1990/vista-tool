@@ -1687,7 +1687,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
       <div class="ttl">
         <h1>HA家庭智能控制系统</h1>
         <div class="sub">
-          <span>V1.0.75</span><span class="badge ro" id="modeBadge">只读</span>
+          <span>V1.0.76</span><span class="badge ro" id="modeBadge">只读</span>
           <span class="badge loc" id="netBadge">本地登录</span>
           <span id="connTxt" style="display:flex;align-items:center;gap:6px">
             <i class="dot" id="connDot"></i><span id="connLabel">未连接</span>
@@ -1823,7 +1823,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
       <label>登录方式（点一下自动填入地址）</label>
       <div class="seg2" id="segNet">
         <button type="button" data-k="loc" aria-pressed="false">
-          <b>本地登录</b><i data-host="loc">192.168.110.70</i>
+          <b>本地登录</b><i data-host="loc">192.168.110.99</i>
         </button>
         <button type="button" data-k="rem" aria-pressed="false">
           <b>远程登录</b><i data-host="rem">ha.wbc2023.top</i>
@@ -1843,7 +1843,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
     <button class="btn ghost" id="btnClear">清除本机保存的地址与令牌</button>
     <div class="err" id="setErr"></div>
     <div class="tip">
-      外网访问填 https 的公网域名（如 <b>https://ha.wbc2023.top</b>），本页会自动切到加密的 wss 通道；局域网内可填 <b>http://192.168.110.70:8123</b>。<br>
+      外网访问填 https 的公网域名（如 <b>https://ha.wbc2023.top</b>），本页会自动切到加密的 wss 通道；局域网内可填 <b>http://192.168.110.99:8123</b>。<br>
       控制指令通过 HA WebSocket 直达，不经过任何第三方。
     </div>
   </div>
@@ -1880,7 +1880,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
 <script>
 "use strict";
 /* ══════════════════════════════════════════════════════════════
-   HA家庭智能控制系统 · V1.0.75
+   HA家庭智能控制系统 · V1.0.76
    连接 Home Assistant WebSocket：实时展示 + 设备控制。
    只读模式下不发送任何 call_service。
    ══════════════════════════════════════════════════════════════ */
@@ -1905,8 +1905,24 @@ const RES_BASE_THUMB = "data:image/webp;base64,UklGRgyYAABXRUJQVlA4WAoAAAAQAAAA9
 
 const LS_URL = "hah_url", LS_TOK = "hah_token", LS_CTL = "hah_ctl";
 const LS_LOC = "hah_url_loc", LS_REM = "hah_url_rem";
+
+/* ══════════ V1.0.76：HA 已迁移到 192.168.110.99（PVE 虚拟机）══════════
+   浏览器里存着的旧地址（.70）会被当成"用户自定义地址"一直沿用，只改 DEF_URL 没用，
+   所以在这里就地改写一次。令牌不清：同一实例整体迁移，auth 库随数据一起搬，老令牌仍然有效。 */
+(function migrateHaHost(){
+  var OLD = "192.168.110.70", NEW = "192.168.110.99";
+  [LS_URL, LS_LOC].forEach(function(k){
+    try{
+      var v = localStorage.getItem(k);
+      if(v && v.indexOf(OLD) >= 0){
+        localStorage.setItem(k, v.split(OLD).join(NEW));
+        console.info("[V1.0.76] 地址已迁移：" + v + " → " + localStorage.getItem(k));
+      }
+    }catch(e){}
+  });
+})();
 /* 两套预设地址：本地=局域网直连，远程=公网通道 */
-const DEF_URL = { loc: "http://192.168.110.70:8123", rem: "https://ha.wbc2023.top" };
+const DEF_URL = { loc: "http://192.168.110.99:8123", rem: "https://ha.wbc2023.top" };
 const KIND_NAME = { loc: "本地", rem: "远程" };
 const S = {
   url: "", token: "", ws: null, msgId: 0, pend: new Map(),
@@ -5578,7 +5594,7 @@ function renderAll(){
   }
   host.innerHTML = html;
   document.getElementById("foot").innerHTML =
-    'HA家庭智能控制系统 · V1.0.75 · '+(S.ctl? '可控面板':'只读模式')+' · '+
+    'HA家庭智能控制系统 · V1.0.76 · '+(S.ctl? '可控面板':'只读模式')+' · '+
     (netKind(S.url||"")==="loc" ? '本地登录（局域网）' : '远程登录（公网）')+' · '+
     Object.keys(S.areas).length +' 个区域 / '+ S.states.size +' 个实体<br>'+
     '数据与指令均由 Home Assistant WebSocket 直连，不经过任何第三方服务';
