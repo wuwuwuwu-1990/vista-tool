@@ -1687,7 +1687,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
       <div class="ttl">
         <h1>HA家庭智能控制系统</h1>
         <div class="sub">
-          <span>V1.0.76</span><span class="badge ro" id="modeBadge">只读</span>
+          <span>V1.0.77</span><span class="badge ro" id="modeBadge">只读</span>
           <span class="badge loc" id="netBadge">本地登录</span>
           <span id="connTxt" style="display:flex;align-items:center;gap:6px">
             <i class="dot" id="connDot"></i><span id="connLabel">未连接</span>
@@ -1880,7 +1880,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
 <script>
 "use strict";
 /* ══════════════════════════════════════════════════════════════
-   HA家庭智能控制系统 · V1.0.76
+   HA家庭智能控制系统 · V1.0.77
    连接 Home Assistant WebSocket：实时展示 + 设备控制。
    只读模式下不发送任何 call_service。
    ══════════════════════════════════════════════════════════════ */
@@ -1906,6 +1906,7 @@ const RES_BASE_THUMB = "data:image/webp;base64,UklGRgyYAABXRUJQVlA4WAoAAAAQAAAA9
 const LS_URL = "hah_url", LS_TOK = "hah_token", LS_CTL = "hah_ctl";
 const LS_LOC = "hah_url_loc", LS_REM = "hah_url_rem";
 
+/* ══════════ V1.0.77：HTTPS 页面自动切远程通道（混合内容拦截自愈）══════════ */
 /* ══════════ V1.0.76：HA 已迁移到 192.168.110.99（PVE 虚拟机）══════════
    浏览器里存着的旧地址（.70）会被当成"用户自定义地址"一直沿用，只改 DEF_URL 没用，
    所以在这里就地改写一次。令牌不清：同一实例整体迁移，auth 库随数据一起搬，老令牌仍然有效。 */
@@ -2360,6 +2361,18 @@ function connect(){
   const rawU = String(S.url).trim();
   const normU = /^https?:\/\//i.test(rawU) ? rawU : ("http://" + rawU);
   if(location.protocol === "https:" && /^http:\/\//i.test(normU)){
+    /* V1.0.77：不再直接判死。HTTPS 页面连 http 局域网地址必被浏览器拦，
+       这里自动改用「远程通道」（走公网 https 域名），用户无感。
+       只有远程地址也没配成 https 时，才走原来的报错分支。 */
+    const remUrl = String(pickUrl("rem") || "").trim();
+    if(/^https:\/\//i.test(remUrl) && S.url !== remUrl){
+      S.url = remUrl;
+      S.retry = 0; S.fatal = false; S.biz = "";
+      try{ localStorage.setItem(LS_URL, remUrl); }catch(e){}
+      applyNet();
+      toast("当前是 HTTPS 页面，已自动改用远程通道：" + netHost(remUrl), 2800);
+      return connect();
+    }
     S.fatal = true;                 /* 浏览器层面就过不去，重连没有意义 */
     setConn("off", "地址被浏览器拦截", "err", "HTTPS 页面无法连接非加密的局域网地址");
     showSettings("当前页面为 HTTPS，无法连接非加密的局域网地址，请改用远程登录或加密地址");
@@ -5594,7 +5607,7 @@ function renderAll(){
   }
   host.innerHTML = html;
   document.getElementById("foot").innerHTML =
-    'HA家庭智能控制系统 · V1.0.76 · '+(S.ctl? '可控面板':'只读模式')+' · '+
+    'HA家庭智能控制系统 · V1.0.77 · '+(S.ctl? '可控面板':'只读模式')+' · '+
     (netKind(S.url||"")==="loc" ? '本地登录（局域网）' : '远程登录（公网）')+' · '+
     Object.keys(S.areas).length +' 个区域 / '+ S.states.size +' 个实体<br>'+
     '数据与指令均由 Home Assistant WebSocket 直连，不经过任何第三方服务';
