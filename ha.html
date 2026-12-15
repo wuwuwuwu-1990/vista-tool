@@ -1579,22 +1579,13 @@ html[data-mode="dark"] #maskIsle .ir.ba>i{background:#5b6472}
 .planel.lampon{border-radius:50%;overflow:hidden}
 /* 餐厅吊灯是竖长矩形盘，不参与圆形裁切 */
 .planel.lampon.lamprect{border-radius:9px;overflow:hidden}
-/* V1.0.86：插座通电 = 外圈绿色实线光环 + 灯具同款圆形波纹扩散；断电保持原图标外观（不压暗） */
-/* 常亮实线光环（外圈套住插座，微呼吸） */
+/* V1.0.87：插座通电 = 只保留内圈静态绿色实线光环（去掉外层圆圈与动画，静态零重绘） */
 .planel.pwron::after{content:"";position:absolute;inset:-24%;border-radius:50%;pointer-events:none;z-index:2;
   border:2px solid rgba(46,230,126,.96);
-  box-shadow:0 0 5px rgba(40,224,120,.9),0 0 10px rgba(40,224,120,.42),inset 0 0 5px rgba(40,224,120,.35);
-  animation:pwGlow 2s ease-in-out infinite}
-/* 第二层：实线圆环从图标边缘向外一圈圈扩散后消失（与灯具 brRing 同节奏 2s） */
-.planel.pwron::before{content:"";position:absolute;inset:-24%;border-radius:50%;pointer-events:none;z-index:2;
-  border:2px solid rgba(70,242,142,.95);
-  box-shadow:0 0 4px rgba(40,224,120,.65);
-  animation:pwRing 2s cubic-bezier(.2,.66,.36,1) infinite}
-@keyframes pwRing{0%{opacity:1;transform:scale(.74)}72%{opacity:.55;transform:scale(1.42)}100%{opacity:0;transform:scale(1.66)}}
-@keyframes pwGlow{0%,100%{opacity:.78;transform:scale(1)}50%{opacity:1;transform:scale(1.05)}}
-.planel.pwron img{filter:brightness(1.08) saturate(1.15) drop-shadow(0 0 4px rgba(56,232,132,.82))}
+  box-shadow:0 0 5px rgba(40,224,120,.85),inset 0 0 4px rgba(40,224,120,.30)}
+.planel.pwron img{filter:brightness(1.06) saturate(1.12) drop-shadow(0 0 3px rgba(56,232,132,.75))}
 .planel.pwroff img{filter:none;opacity:1}
-@media (prefers-reduced-motion: reduce){.planel.pwron::before,.planel.pwron::after{animation:none}.planel.pwron::before{opacity:.5}}
+
 
 /* 第一层：整盘暖光呼吸 */
 .planel.lampon::after{
@@ -1734,7 +1725,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
       <div class="ttl">
         <h1>HA家庭智能控制系统</h1>
         <div class="sub">
-          <span>V1.0.86</span><span class="badge ro" id="modeBadge">只读</span>
+          <span>V1.0.87</span><span class="badge ro" id="modeBadge">只读</span>
           <span class="badge loc" id="netBadge">本地登录</span>
           <span id="connTxt" style="display:flex;align-items:center;gap:6px">
             <i class="dot" id="connDot"></i><span id="connLabel">未连接</span>
@@ -1927,7 +1918,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
 <script>
 "use strict";
 /* ══════════════════════════════════════════════════════════════
-   HA家庭智能控制系统 · V1.0.86
+   HA家庭智能控制系统 · V1.0.87
    连接 Home Assistant WebSocket：实时展示 + 设备控制。
    只读模式下不发送任何 call_service。
    ══════════════════════════════════════════════════════════════ */
@@ -1953,6 +1944,9 @@ const RES_BASE_THUMB = "data:image/webp;base64,UklGRgyYAABXRUJQVlA4WAoAAAAQAAAA9
 const LS_URL = "hah_url", LS_TOK = "hah_token", LS_CTL = "hah_ctl";
 const LS_LOC = "hah_url_loc", LS_REM = "hah_url_rem";
 
+/* ══════════ V1.0.87：插座通电光环改为静态内圈（去外层圆圈与动画） ══════
+   通电仅保留一圈静态绿色实线光环（.pwron::after），去掉扩散波纹 ::before 与全部 @keyframes，
+   不再持续动画重绘；断电保持原图标外观。 */
 /* ══════════ V1.0.86：插座光环重做（实线圆环 + 圆形波纹扩散）+ 断电态恢复原图 + 电费 14 个月窗口 ══════
    断电不再压暗去色；通电时外圈常亮一圈绿色实线光环，再有一圈实线圆环从图标边缘向外扩散消失（2s 循环，
    与灯具开启光环同节奏）。家庭电费「近 13 个月用电」改为「近 14 个月用电」：滚动窗口扩为最近 13 个已出账整月 + 
@@ -5706,7 +5700,7 @@ function renderAll(){
   }
   host.innerHTML = html;
   document.getElementById("foot").innerHTML =
-    'HA家庭智能控制系统 · V1.0.86 · '+(S.ctl? '可控面板':'只读模式')+' · '+
+    'HA家庭智能控制系统 · V1.0.87 · '+(S.ctl? '可控面板':'只读模式')+' · '+
     (netKind(S.url||"")==="loc" ? '本地登录（局域网）' : '远程登录（公网）')+' · '+
     Object.keys(S.areas).length +' 个区域 / '+ S.states.size +' 个实体<br>'+
     '数据与指令均由 Home Assistant WebSocket 直连，不经过任何第三方服务';
