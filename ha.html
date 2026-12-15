@@ -1579,15 +1579,22 @@ html[data-mode="dark"] #maskIsle .ir.ba>i{background:#5b6472}
 .planel.lampon{border-radius:50%;overflow:hidden}
 /* 餐厅吊灯是竖长矩形盘，不参与圆形裁切 */
 .planel.lampon.lamprect{border-radius:9px;overflow:hidden}
-/* V1.0.85：插座通电/断电强对比（开=亮绿光环+提亮，关=压暗去色） */
-.planel.pwron::before{content:"";position:absolute;inset:-16%;border-radius:50%;pointer-events:none;z-index:2;
-  border:2.5px solid rgba(56,232,132,.98);
-  background:radial-gradient(circle,rgba(56,232,132,.30) 0%,rgba(56,232,132,.14) 56%,rgba(56,232,132,0) 72%);
-  box-shadow:0 0 8px rgba(40,224,120,.95),0 0 16px rgba(40,224,120,.55),inset 0 0 6px rgba(40,224,120,.55);
-  animation:pwPulse 2.2s ease-in-out infinite}
-@keyframes pwPulse{0%,100%{opacity:.68}50%{opacity:1}}
-.planel.pwron img{filter:brightness(1.2) saturate(1.28) drop-shadow(0 0 5px rgba(56,232,132,.92))}
-.planel.pwroff img{filter:grayscale(1) brightness(.56) contrast(.92);opacity:.62}
+/* V1.0.86：插座通电 = 外圈绿色实线光环 + 灯具同款圆形波纹扩散；断电保持原图标外观（不压暗） */
+/* 常亮实线光环（外圈套住插座，微呼吸） */
+.planel.pwron::after{content:"";position:absolute;inset:-24%;border-radius:50%;pointer-events:none;z-index:2;
+  border:2px solid rgba(46,230,126,.96);
+  box-shadow:0 0 5px rgba(40,224,120,.9),0 0 10px rgba(40,224,120,.42),inset 0 0 5px rgba(40,224,120,.35);
+  animation:pwGlow 2s ease-in-out infinite}
+/* 第二层：实线圆环从图标边缘向外一圈圈扩散后消失（与灯具 brRing 同节奏 2s） */
+.planel.pwron::before{content:"";position:absolute;inset:-24%;border-radius:50%;pointer-events:none;z-index:2;
+  border:2px solid rgba(70,242,142,.95);
+  box-shadow:0 0 4px rgba(40,224,120,.65);
+  animation:pwRing 2s cubic-bezier(.2,.66,.36,1) infinite}
+@keyframes pwRing{0%{opacity:1;transform:scale(.74)}72%{opacity:.55;transform:scale(1.42)}100%{opacity:0;transform:scale(1.66)}}
+@keyframes pwGlow{0%,100%{opacity:.78;transform:scale(1)}50%{opacity:1;transform:scale(1.05)}}
+.planel.pwron img{filter:brightness(1.08) saturate(1.15) drop-shadow(0 0 4px rgba(56,232,132,.82))}
+.planel.pwroff img{filter:none;opacity:1}
+@media (prefers-reduced-motion: reduce){.planel.pwron::before,.planel.pwron::after{animation:none}.planel.pwron::before{opacity:.5}}
 
 /* 第一层：整盘暖光呼吸 */
 .planel.lampon::after{
@@ -1618,7 +1625,7 @@ html[data-mode="dark"] #maskIsle .ir.ba>i{background:#5b6472}
 @keyframes brLamp{0%,100%{filter:brightness(1)}50%{filter:brightness(1.10)}}
 
 /* 关态与未点亮的灯一律不动 */
-.planel:not(.lampon):not(.acrun)::after,.planel:not(.lampon):not(.acrun)::before{content:none}
+.planel:not(.lampon):not(.acrun):not(.pwron)::after,.planel:not(.lampon):not(.acrun):not(.pwron)::before{content:none}
 
 /* 系统"减少动态效果"时关闭呼吸 */
 @media (prefers-reduced-motion: reduce){
@@ -1727,7 +1734,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
       <div class="ttl">
         <h1>HA家庭智能控制系统</h1>
         <div class="sub">
-          <span>V1.0.85</span><span class="badge ro" id="modeBadge">只读</span>
+          <span>V1.0.86</span><span class="badge ro" id="modeBadge">只读</span>
           <span class="badge loc" id="netBadge">本地登录</span>
           <span id="connTxt" style="display:flex;align-items:center;gap:6px">
             <i class="dot" id="connDot"></i><span id="connLabel">未连接</span>
@@ -1920,7 +1927,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
 <script>
 "use strict";
 /* ══════════════════════════════════════════════════════════════
-   HA家庭智能控制系统 · V1.0.85
+   HA家庭智能控制系统 · V1.0.86
    连接 Home Assistant WebSocket：实时展示 + 设备控制。
    只读模式下不发送任何 call_service。
    ══════════════════════════════════════════════════════════════ */
@@ -1946,6 +1953,10 @@ const RES_BASE_THUMB = "data:image/webp;base64,UklGRgyYAABXRUJQVlA4WAoAAAAQAAAA9
 const LS_URL = "hah_url", LS_TOK = "hah_token", LS_CTL = "hah_ctl";
 const LS_LOC = "hah_url_loc", LS_REM = "hah_url_rem";
 
+/* ══════════ V1.0.86：插座光环重做（实线圆环 + 圆形波纹扩散）+ 断电态恢复原图 + 电费 14 个月窗口 ══════
+   断电不再压暗去色；通电时外圈常亮一圈绿色实线光环，再有一圈实线圆环从图标边缘向外扩散消失（2s 循环，
+   与灯具开启光环同节奏）。家庭电费「近 13 个月用电」改为「近 14 个月用电」：滚动窗口扩为最近 13 个已出账整月 + 
+   当月累计（当前 2026-12 起第一根柱为 2025-11）。 */
 /* ══════════ V1.0.85：插座改回无弹窗直开 + 开/关强对比 + 近13个月滚动窗口 ══════
    户型图三只插座（洗衣机插座 / 次卧取暖器插座 / 次卧音箱插座）恢复 tap 点击直接开关（不再弹设备面板），
    并加状态强对比：通电=亮绿色光环 + 图标提亮（.pwron），断电=去色压暗（.pwroff）；
@@ -5303,8 +5314,8 @@ function gridCardHTML(card){
 
 /* 国网趋势图（V1.0.26）：直接吃实体 .graph 属性，不另行请求。
    日图：[{day:"20261012", ele, p_ele, n_ele, v_ele, t_ele}, …] × 30
-   月图：[{month:"202511", cost, ele, p_ele, n_ele, v_ele, t_ele}, …] × 13（V1.0.84 起）
-   line = 30 天折线（带面积），bar = 13 个月柱状（柱顶标当月电费）。 */
+   月图：[{month:"202511", cost, ele, p_ele, n_ele, v_ele, t_ele}, …] × 14（V1.0.86 起）
+   line = 30 天折线（带面积），bar = 14 个月柱状（柱顶标当月电费）。 */
 function eleSpark(data, mode){
   if(!Array.isArray(data) || !data.length)
     return '<div class="mrow"><span class="mn">暂无数据</span></div>';
@@ -5695,7 +5706,7 @@ function renderAll(){
   }
   host.innerHTML = html;
   document.getElementById("foot").innerHTML =
-    'HA家庭智能控制系统 · V1.0.85 · '+(S.ctl? '可控面板':'只读模式')+' · '+
+    'HA家庭智能控制系统 · V1.0.86 · '+(S.ctl? '可控面板':'只读模式')+' · '+
     (netKind(S.url||"")==="loc" ? '本地登录（局域网）' : '远程登录（公网）')+' · '+
     Object.keys(S.areas).length +' 个区域 / '+ S.states.size +' 个实体<br>'+
     '数据与指令均由 Home Assistant WebSocket 直连，不经过任何第三方服务';
@@ -6799,7 +6810,7 @@ function renderDetail(){
       /* 段三：两张趋势图，直接吃 .graph 属性，不再请求一次 */
       h += '<div class="dgrid"><div class="t">近 30 天每日用电</div>'+
         '<div class="echart">'+eleSpark(gAttrs("recent_30_daily_ele_list").graph, "line")+'</div></div>'+
-        '<div class="dgrid"><div class="t">近 13 个月用电（柱顶为当月电费）</div>'+
+        '<div class="dgrid"><div class="t">近 14 个月用电（柱顶为当月电费）</div>'+
         '<div class="echart">'+eleSpark(gAttrs("recent_12_monthly_ele_list").graph, "bar")+'</div></div>';
 
       /* 段四：明细。
