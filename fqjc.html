@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>翻墙机场导入 Clash 便捷系统 v1.1.2</title>
+<title>翻墙机场导入 Clash 便捷系统 v1.1.3</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230071e3'/%3E%3Cpath d='M54 16 L30 56 h18 l-6 28 26-42 H50 z' fill='white'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -286,7 +286,7 @@ body{
       <div class="sub">GFWAirPort · 一键订阅 → 本地 Clash</div>
     </div>
     <div class="ver">
-      <span class="pill">v1.1.2</span>
+      <span class="pill">v1.1.3</span>
       <span class="pill gray" id="topState">未配置</span>
     </div>
   </header>
@@ -377,9 +377,13 @@ body{
         <span class="k">Clash 导入串</span>
         <span class="v mono" id="clashShow">—</span>
       </div>
+      <div class="kv">
+        <span class="k">本机中继</span>
+        <span class="v mono" id="relayShow">检测中…</span>
+      </div>
       <div class="note">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="11"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-        <div>支持直接粘 <b>clash://install-config?url=…</b> 整条链接，会自动拆出订阅地址；也支持任意 http/https 订阅链接。数据仅保存在本机浏览器，不上传任何服务器。</div>
+        <div>支持直接粘 <b>clash://install-config?url=…</b> 整条链接，会自动拆出订阅地址；也支持任意 http/https 订阅链接。数据仅保存在本机浏览器，不上传任何服务器。<br><b>本机中继在线时</b>，导入按钮自动改用 <span style="font-family:'SF Mono',ui-monospace,Menlo,Consolas,monospace">http://127.0.0.1:8899/sub.yaml</span>（由本机解密云端订阅正文），不再直连会被墙的机场域名。</div>
       </div>
     </div>
   </section>
@@ -541,7 +545,7 @@ body{
   </section>
 
   <div class="foot">
-    <b>翻墙机场导入 Clash 便捷系统</b> v1.1.2 · 单文件离线运行 · 数据仅存本机<br>
+    <b>翻墙机场导入 Clash 便捷系统</b> v1.1.3 · 单文件离线运行 · 数据仅存本机<br>
     适配 Clash Verge / Clash for Windows / ClashX / Clash Meta（clash:// 协议唤起）
   </div>
 </div>
@@ -555,9 +559,14 @@ body{
   var DAY = 86400000;
   var DEFAULT_PWD = 'wxf19900064wxf';
 
-  /* ---------- 内置云端同步配置（v1.1.2 起随文件携带） ---------- */
+  /* ---------- 内置云端同步配置（v1.1.3 起随文件携带） ---------- */
   var CLOUD_URL = 'https://cdn.jsdelivr.net/gh/wuwuwuwu-1990/gfwair-clash-sync@main/docs/sub.enc.json';
   var CLOUD_PWD = 'wxf18523591621-511622199004242254wxf';
+
+  /* 本机中继（fqjc-relay）：把云端加密的订阅正文解密后在本机 8899 端口提供给 Clash，
+     绕开"本机无法访问被墙的机场域名"这一步 */
+  var RELAY_BASE = 'http://127.0.0.1:8899';
+  var relayOn = false, relayUpdated = '';
 
   var DB = {
     sub: '',
@@ -776,6 +785,18 @@ body{
     $('clashShow').textContent = DB.clash ? (DB.clash.length > 58 ? DB.clash.slice(0,58)+'…' : DB.clash) : '未生成';
     $('subStateHint').textContent = hasSub ? '已设置' : '未设置';
 
+    /* 本机中继状态 */
+    var rl = $('relayShow');
+    if(rl){
+      if(relayOn){
+        rl.textContent = '在线 · 127.0.0.1:8899' + (relayUpdated ? ' · ' + fmtIso(relayUpdated) : '');
+        rl.style.color = '#248a3d';
+      }else{
+        rl.textContent = '离线 · 请双击 fqjc-relay\\start-relay.bat';
+        rl.style.color = '#b25000';
+      }
+    }
+
     /* 节奏信息 */
     $('lastShow').textContent = fmtTime(last);
     $('nextShow').textContent = last ? fmtTime(dueAt) : '—';
@@ -848,33 +869,64 @@ body{
     return true;
   }
 
+  function relaySubUrl(){ return RELAY_BASE + '/sub.yaml'; }
+  function importLink(){ return relayOn ? buildClash(relaySubUrl()) : DB.clash; }
+
+  /* 探测本机中继是否在线（/ping 带 CORS，跨源可读） */
+  var probeBusy = false;
+  function probeRelay(){
+    if(probeBusy) return;
+    probeBusy = true;
+    var done = false;
+    function fin(ok, upd){
+      if(done) return;
+      done = true; probeBusy = false;
+      relayOn = !!ok; relayUpdated = upd || '';
+      render();
+    }
+    try{
+      fetch(RELAY_BASE + '/ping?t=' + Date.now(), { cache:'no-store' })
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(j){ fin(!!(j && j.ok), j && j.updated); })
+        .catch(function(){ fin(false, ''); });
+    }catch(e){ fin(false, ''); }
+    setTimeout(function(){ fin(false, ''); }, 2500);
+  }
+
   function doImport(){
     if(!DB.clash){
       toast('请先在下方粘贴订阅链接','warn');
       $('subInput').focus();
       return;
     }
+    /* 中继没开：直连机场域名必然被墙，先问一句 */
+    if(!relayOn){
+      var go = confirm('本机中继未启动（先双击 fqjc-relay\\start-relay.bat 可启动）。\n\n仍要用机场直连地址导入吗？\n——你当前网络下直连大概率会失败。');
+      if(!go){ probeRelay(); return; }
+    }
+    var link = importLink();
+
     /* 记录 */
     DB.lastImport = Date.now();
     DB.count = (DB.count || 0) + 1;
-    pushHist('导入到 Clash', '已唤起客户端', false);
+    pushHist('导入到 Clash', relayOn ? '经本机中继' : '直连机场订阅', false);
     save(); render();
 
-    if(DB.autoCopy && DB.sub) copyText(DB.sub);
+    if(DB.autoCopy) copyText(relayOn ? relaySubUrl() : DB.sub);
 
     /* 唤起 clash:// */
     try{
       var a = document.createElement('a');
-      a.href = DB.clash;
+      a.href = link;
       a.style.display = 'none';
       document.body.appendChild(a);
       a.click();
       setTimeout(function(){ if(a.parentNode) a.parentNode.removeChild(a); }, 1200);
     }catch(e){
-      try{ window.location.href = DB.clash; }catch(e2){}
+      try{ window.location.href = link; }catch(e2){}
     }
 
-    toast('已唤起 Clash，请在客户端确认导入'+ (DB.autoCopy ? '（订阅链接已复制）' : ''), 'ok');
+    toast((relayOn ? '已唤起 Clash（经本机中继导入）' : '已唤起 Clash，请在客户端确认导入') + (DB.autoCopy ? ' · 订阅地址已复制' : ''), 'ok');
     setTimeout(function(){
       toast('若客户端没反应，点「复制 clash:// 链接」再到 Clash 里粘贴','warn');
     }, 2600);
@@ -909,13 +961,15 @@ body{
   });
 
   $('btnCopySub').addEventListener('click', function(){
+    if(relayOn){ copyText(relaySubUrl()) ? toast('本机中继订阅地址已复制','ok') : toast('复制失败','err'); return; }
     if(!DB.sub){ toast('还没有订阅链接','warn'); return; }
     copyText(DB.sub) ? toast('订阅链接已复制','ok') : toast('复制失败','err');
   });
 
   $('btnCopyClash').addEventListener('click', function(){
-    if(!DB.clash){ toast('还没有 clash:// 链接','warn'); return; }
-    copyText(DB.clash) ? toast('clash:// 链接已复制','ok') : toast('复制失败','err');
+    var l = importLink();
+    if(!l){ toast('还没有 clash:// 链接','warn'); return; }
+    copyText(l) ? toast(relayOn ? 'clash:// 链接已复制（指向本机中继）' : 'clash:// 链接已复制','ok') : toast('复制失败','err');
   });
 
   $('btnMark').addEventListener('click', function(){
@@ -960,7 +1014,7 @@ body{
   });
 
   $('btnExport').addEventListener('click', function(){
-    var lines = ['翻墙机场导入 Clash 便捷系统 v1.1.2 同步记录','导出时间：'+ fmtTime(Date.now()),''];
+    var lines = ['翻墙机场导入 Clash 便捷系统 v1.1.3 同步记录','导出时间：'+ fmtTime(Date.now()),''];
     if(DB.history.length){
       DB.history.forEach(function(h){
         lines.push(fmtTime(h.t) + '  ' + (h.label||'') + (h.note ? '  ('+h.note+')' : ''));
@@ -1049,6 +1103,7 @@ body{
         pushHist('云端自动同步', (res.blob.updated ? '数据时间 ' + fmtIso(res.blob.updated) + ' · ' : '') + (changed ? '已更新' : '无变化'), false);
         save(); render();
         if(changed) $('btnImport').classList.add('pulse');
+        probeRelay();
         toast(changed ? '云端已更新订阅，点「导入到 Clash」生效' : '云端同步完成（订阅未变化）', 'ok');
         return true;
       })
@@ -1092,6 +1147,7 @@ body{
   if(!DB.cloudUrl) DB.cloudUrl = CLOUD_URL;
   if(!DB.cloudPwd) DB.cloudPwd = CLOUD_PWD;
   render();
+  probeRelay();   /* 探测本机中继是否在线（启动时 + 每 60 秒 + 每次云端同步后） */
 
   /* 打开页面时按周期自动同步 */
   (function(){
@@ -1117,8 +1173,8 @@ body{
     }
   }, 1000);
 
-  /* 跨天重算（页面长时间挂着） */
-  setInterval(render, 60000);
+  /* 跨天重算（页面长时间挂着）+ 刷新中继状态 */
+  setInterval(function(){ render(); probeRelay(); }, 60000);
 })();
 </script>
 </body>
