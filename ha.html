@@ -1725,7 +1725,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
       <div class="ttl">
         <h1>HA家庭智能控制系统</h1>
         <div class="sub">
-          <span>V1.0.88</span><span class="badge ro" id="modeBadge">只读</span>
+          <span>V1.0.89</span><span class="badge ro" id="modeBadge">只读</span>
           <span class="badge loc" id="netBadge">本地登录</span>
           <span id="connTxt" style="display:flex;align-items:center;gap:6px">
             <i class="dot" id="connDot"></i><span id="connLabel">未连接</span>
@@ -1918,7 +1918,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
 <script>
 "use strict";
 /* ══════════════════════════════════════════════════════════════
-   HA家庭智能控制系统 · V1.0.88
+   HA家庭智能控制系统 · V1.0.89
    连接 Home Assistant WebSocket：实时展示 + 设备控制。
    只读模式下不发送任何 call_service。
    ══════════════════════════════════════════════════════════════ */
@@ -1947,6 +1947,10 @@ const LS_LOC = "hah_url_loc", LS_REM = "hah_url_rem";
 /* ══════════ V1.0.87：插座通电光环改为静态内圈（去外层圆圈与动画） ══════
    通电仅保留一圈静态绿色实线光环（.pwron::after），去掉扩散波纹 ::before 与全部 @keyframes，
    不再持续动画重绘；断电保持原图标外观。 */
+/* ══════════ V1.0.89：前端隐藏两台不该出现的插座设备卡片（HIDE_EID_RES 精确命中整台设备）——
+   「PVE主机插座」switch.cuco_cp1_3ec9_switch_2（已解绑、unavailable）与
+   「电脑显示器插座」switch.yutai_socn1_4489_switch（办公室设备误挂 wo_shi）。
+   户型图图标与「PVE主机计量插座」不受影响。 ══════ */
 /* ══════════ V1.0.88：空调 / 洗衣机 / 小米云台监控 / 海信电视 改为点开设备详情弹窗（取消 tap），
    不再一点就开关；灯、插座、窗帘/窗户仍保持一点即变。大屏说明文案同步。 ══════ */
 /* ══════════ V1.0.86：插座光环重做（实线圆环 + 圆形波纹扩散）+ 断电态恢复原图 + 电费 14 个月窗口 ══════
@@ -3202,8 +3206,13 @@ const HIDE_DEV_RE = /酉阳天气/;
 /* 整台设备隐藏：按实体 ID 命中一台设备后，把它**所有实体**一起隐藏（含统计口径）
    「主卧空调」小米型号 xiaomi.aircondition.c16 —— 实体 ID 形如 climate.xiaomi_c16_492a_*
    「客厅 lkrq 开机卡」—— 实体 switch.pzg_1127_90d0_switch，设备 ID 尾号 90d0。
-   ⚠️ 只精确匹配这个实体 ID，绝不用 pzg / 开机卡 这类宽泛词（会误伤次卧「家庭电脑」、偏卧「电脑开机卡」） */
-const HIDE_EID_RES = [/^[a-z_]+\.[a-z0-9_]*xiaomi_c16_/i, /^switch\.pzg_1127_90d0_switch$/i];
+   ⚠️ 只精确匹配这个实体 ID，绝不用 pzg / 开机卡 这类宽泛词（会误伤次卧「家庭电脑」、偏卧「电脑开机卡」）
+   V1.0.89 再隐藏两台插座设备（整台设备，含 info 按钮 / 指示灯）：
+   「PVE主机插座」—— switch.cuco_cp1_3ec9_switch_2，设备已解绑、实体 unavailable；
+   「电脑显示器插座」—— switch.yutai_socn1_4489_switch，办公室设备，误挂 wo_shi 出现在卧室。
+   ⚠️ 只精确匹配这两个实体 ID，别动「PVE主机计量插座」switch.sixwgh_v8icm1_1668_switch
+      与「极空间智能插座」switch.cuco_cp1d_07fd_switch_2。 */
+const HIDE_EID_RES = [/^[a-z_]+\.[a-z0-9_]*xiaomi_c16_/i, /^switch\.pzg_1127_90d0_switch$/i, /^switch\.cuco_cp1_3ec9_switch_2$/i, /^switch\.yutai_socn1_4489_switch$/i];
 const HIDDEN_DEV = new Set();
 function rebuildHiddenDev(){
   HIDDEN_DEV.clear();
@@ -5702,7 +5711,7 @@ function renderAll(){
   }
   host.innerHTML = html;
   document.getElementById("foot").innerHTML =
-    'HA家庭智能控制系统 · V1.0.88 · '+(S.ctl? '可控面板':'只读模式')+' · '+
+    'HA家庭智能控制系统 · V1.0.89 · '+(S.ctl? '可控面板':'只读模式')+' · '+
     (netKind(S.url||"")==="loc" ? '本地登录（局域网）' : '远程登录（公网）')+' · '+
     Object.keys(S.areas).length +' 个区域 / '+ S.states.size +' 个实体<br>'+
     '数据与指令均由 Home Assistant WebSocket 直连，不经过任何第三方服务';
