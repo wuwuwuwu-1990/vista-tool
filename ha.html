@@ -386,6 +386,12 @@ html[data-mode="dark"] .stat .si{
 .stat .v small.pfx4{font-size:9.5px;letter-spacing:-1.6px}
 .stat .v small.pfx4 ~ small{font-size:9.5px;letter-spacing:-1.6px}
 .stat .v:has(small.pfx4){letter-spacing:-2.4px}
+/* V1.0.91：家庭水费数据陈旧时数值下的「截至 MM-DD HH:MM」小字（仅陈旧时输出，正常不占高度） */
+.stat .upd{font-size:9.5px;line-height:1.1;color:var(--orange);font-weight:600;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:0}
+/* 水费弹窗顶部「暂无最新更新 · 最后一份数据」提示条 */
+.wstale{margin:0 0 10px;padding:8px 10px;border-radius:10px;font-size:12.5px;line-height:1.55;
+  color:var(--orange);background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.36)}
 /* 右半区图形：SVG 撑满 .g 的盒子，尺寸只由 .g 决定（不再写死 50×40，
    否则缩到 20×16 时里面仍是 50×40 被裁），颜色走 currentColor 随分类色继承 */
 .stat .g{width:50px;height:40px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:var(--accent)}
@@ -1726,7 +1732,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
       <div class="ttl">
         <h1>HA家庭智能控制系统</h1>
         <div class="sub">
-          <span>V1.0.90</span><span class="badge ro" id="modeBadge">只读</span>
+          <span>V1.0.91</span><span class="badge ro" id="modeBadge">只读</span>
           <span class="badge loc" id="netBadge">本地登录</span>
           <span id="connTxt" style="display:flex;align-items:center;gap:6px">
             <i class="dot" id="connDot"></i><span id="connLabel">未连接</span>
@@ -1919,7 +1925,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
 <script>
 "use strict";
 /* ══════════════════════════════════════════════════════════════
-   HA家庭智能控制系统 · V1.0.90
+   HA家庭智能控制系统 · V1.0.91
    连接 Home Assistant WebSocket：实时展示 + 设备控制。
    只读模式下不发送任何 call_service。
    ══════════════════════════════════════════════════════════════ */
@@ -1948,6 +1954,10 @@ const LS_LOC = "hah_url_loc", LS_REM = "hah_url_rem";
 /* ══════════ V1.0.87：插座通电光环改为静态内圈（去外层圆圈与动画） ══════
    通电仅保留一圈静态绿色实线光环（.pwron::after），去掉扩散波纹 ::before 与全部 @keyframes，
    不再持续动画重绘；断电保持原图标外观。 */
+/* ══════════ V1.0.91：家庭水费没有新数据时一致显示最后一次更新的数据（A+B 的前端 A）——
+   后端 water_srv.py 改为令牌过期/无令牌/取数失败时重发最后一份完整 payload + online（实体不再 unavailable）；
+   前端读属性「数据时间」超 3 小时判陈旧：统计格「家庭水费」数值下加橙色小字「截至 MM-DD HH:MM」，
+   水费弹窗顶部加提示条「暂无最新更新，以下为最后一次收到的数据（截至 …，N 天前）」；正常有更新时不出这些标记。 ══════ */
 /* ══════════ V1.0.90：五项 ——
    ① 左栏天气卡雪天看不出雪：标题改用中文状况（condition_desc 优先，保留「小雪/中雪/大雪/雨夹雪」；
       state 仅 snowy 时按 skycon 细分），5 天预报行图标下补天气文字（如「小雪」）；
@@ -5762,7 +5772,7 @@ function renderAll(){
   }
   host.innerHTML = html;
   document.getElementById("foot").innerHTML =
-    'HA家庭智能控制系统 · V1.0.90 · '+(S.ctl? '可控面板':'只读模式')+' · '+
+    'HA家庭智能控制系统 · V1.0.91 · '+(S.ctl? '可控面板':'只读模式')+' · '+
     (netKind(S.url||"")==="loc" ? '本地登录（局域网）' : '远程登录（公网）')+' · '+
     Object.keys(S.areas).length +' 个区域 / '+ S.states.size +' 个实体<br>'+
     '数据与指令均由 Home Assistant WebSocket 直连，不经过任何第三方服务';
@@ -5896,6 +5906,34 @@ function money2(x){
   const n = Number(x);
   return isFinite(n) ? (Math.round(n*100)/100).toFixed(2) : "—";
 }
+/* V1.0.91：水费「数据时间」距今多久 / 是否陈旧。
+   ECS 正常每小时更新一次；属性「数据时间」是北京时间字符串 "YYYY-MM-DD HH:MM:SS"，
+   超过 3 小时没更新视为陈旧 → 统计格标「截至 …」、弹窗顶部提示“最后一次数据”。
+   拿不到数据时间（老数据/实体 unavailable）返回 null，不标。 */
+function waterAge(){
+  const st = S.states.get("sensor.shuifei_qianfei");
+  if(!st) return null;
+  const raw = (st.attributes || {})["数据时间"];
+  if(!raw) return null;
+  const t = new Date(String(raw).replace(" ", "T")).getTime();
+  if(!isFinite(t)) return null;
+  const ageH = (Date.now() - t) / 3600000;
+  return {raw: String(raw), ageH: ageH, stale: ageH > 3};
+}
+/* "2026-12-16 10:00:02" → 同年 "12-16 10:00"，跨年 "2025-12-16 10:00" */
+function shortDT(v){
+  const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d:\d\d)/.exec(String(v));
+  if(!m) return String(v).slice(0, 16);
+  return m[1] === String(new Date().getFullYear())
+    ? m[2] + "-" + m[3] + " " + m[4]
+    : m[1] + "-" + m[2] + "-" + m[3] + " " + m[4];
+}
+function ageTxt(h){
+  if(!(h > 0)) return "刚刚";
+  if(h < 1) return Math.max(1, Math.round(h * 60)) + " 分钟前";
+  if(h < 48) return Math.round(h) + " 小时前";
+  return Math.round(h / 24) + " 天前";
+}
 function waterDue(){
   const st = S.states.get("sensor.shuifei_qianfei");
   if(!st) return null;
@@ -5920,16 +5958,19 @@ function waterDue(){
    open 传 "water"（不是 true）—— true 是电费的标记，两者要能分辨。 */
 function waterStat(){
   const d = waterDue();
-  if(!d) return {v:"—", g:'<svg viewBox="0 0 50 40"></svg>', vs:"", open:"water"};
+  /* V1.0.91：数据未更新（>3 小时）时在数值下加一行「截至 MM-DD HH:MM」小字；正常有更新时 upd 为空不输出 */
+  const wa = waterAge();
+  const upd = wa && wa.stale ? "截至 " + shortDT(wa.raw) : "";
+  if(!d) return {v:"—", g:'<svg viewBox="0 0 50 40"></svg>', vs:"", open:"water", upd:upd};
   const g = gWaterStack(d.water, d.trash, d.late);
-  if(d.due <= 0) return {v:"已缴清", vs:"var(--green)", g:g, open:"water"};
+  if(d.due <= 0) return {v:"已缴清", vs:"var(--green)", g:g, open:"water", upd:upd};
   /* V1.0.32：补「欠费」前缀，和电费那格的「余额」对齐。
      分档沿用 .stat .v 的 pfx 机制 —— 1289 档只有 56.86px 可用宽，
      两字前缀必然截断（见当日记录），这是已知取舍。 */
   const pfx = d.due >= 1000 ? ' class="pfx4"' : d.due >= 100 ? ' class="pfx3"'
             : d.due >= 10 ? ' class="pfx2"' : '';
   return {v:'<small'+pfx+'>欠费</small>' + money2(d.due) + "<small>元</small>",
-          vs:"var(--red)", g:g, open:"water"};
+          vs:"var(--red)", g:g, open:"water", upd:upd};
 }
 
 /* A 版图形：当月峰 / 平 / 谷三段堆叠条（46×12，y=14，圆角靠 clipPath 统一裁）。
@@ -6093,7 +6134,9 @@ function renderStats(){
       /* 数值变色只能内联在 .v 上：现有的 .stat.r / .stat.o 只改 .si 和 .g，
          补一条 .stat.r .v 的公共规则会让「门窗敞开」的数值也跟着变红，属计划外改动。 */
       '<div class="tx"><span class="k">'+i.k+'</span><span class="v"'+
-        (i.vs? ' style="color:'+i.vs+'"' : '')+' title="'+esc(vt)+'">'+i.v+'</span></div>'+
+        (i.vs? ' style="color:'+i.vs+'"' : '')+' title="'+esc(vt)+'">'+i.v+'</span>'+
+        /* V1.0.91：水费数据陈旧时的「截至 …」小字（只有水费格带 upd，其它格不输出，不加高） */
+        (i.upd ? '<span class="upd">'+esc(i.upd)+'</span>' : '')+'</div>'+
       '<span class="g">'+i.g+'</span></div>';
   }).join("");
 }
@@ -6634,6 +6677,8 @@ function renderDetail(){
       return;
     }
     const a = wd.attr, L = wd.list;
+    /* V1.0.91：数据陈旧（>3 小时未更新）时弹窗顶部先提示“以下为最后一次数据” */
+    const wo = waterAge();
     const nOf = (id)=>{
       const s = S.states.get(id), n = s ? parseFloat(s.state) : NaN;
       return isFinite(n) ? n : null;
@@ -6655,6 +6700,8 @@ function renderDetail(){
     const pj = (isFinite(y12w) && isFinite(y12m) && y12w > 0) ? y12m / y12w : null;
 
     let h = '';
+    if(wo && wo.stale)
+      h += '<div class="wstale">⚠ 暂无最新更新，以下为最后一次收到的数据（截至 '+esc(shortDT(wo.raw))+'，'+ageTxt(wo.ageH)+'）</div>';
     h += '<div class="dgrid"><div class="t">欠费汇总</div><div class="mgrid">'+
       dRow("欠费总额", yuan(wd.due)) +
       dRow("欠费期数", (val("欠费期数") === "—" ? L.length : a["欠费期数"]) + " 期") +
