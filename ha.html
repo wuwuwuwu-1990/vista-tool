@@ -1673,8 +1673,8 @@ html[data-mode="dark"] #maskIsle .ir.ba>i{background:#5b6472}
 }
 /* 第二层：热浪椭圆环从被面向上升起并淡出（呼应图标内三缕热气） */
 .planel.blanketon::before{
-  content:"";position:absolute;left:24%;right:24%;top:44%;height:20%;border-radius:50%;pointer-events:none;z-index:2;
-  border:2.4px solid rgba(255,232,190,.95);
+  content:"";position:absolute;left:26%;right:26%;top:36%;height:18%;border-radius:50%;pointer-events:none;z-index:2;
+  border:2.2px solid rgba(255,228,184,.92);
   box-shadow:0 0 8px rgba(255,170,86,.8),inset 0 0 6px rgba(255,196,120,.5);
   animation:bkRise var(--brDur) cubic-bezier(.3,.5,.45,1) infinite;
 }
@@ -1682,7 +1682,7 @@ html[data-mode="dark"] #maskIsle .ir.ba>i{background:#5b6472}
 .planel.blanketon>img{position:relative;z-index:1;animation:bkLamp var(--brDur) ease-in-out infinite}
 
 @keyframes bkGlow{0%,100%{opacity:.05}50%{opacity:.9}}
-@keyframes bkRise{0%{opacity:0;transform:translateY(16%) scale(.68)}16%{opacity:.95}62%{opacity:.62}100%{opacity:0;transform:translateY(-190%) scale(1.06)}}
+@keyframes bkRise{0%{opacity:0;transform:translateY(0) scale(.7)}18%{opacity:.92}62%{opacity:.6}100%{opacity:0;transform:translateY(-195%) scale(1.04)}}
 @keyframes bkLamp{0%,100%{filter:brightness(1)}50%{filter:brightness(1.06)}}
 
 /* 系统"减少动态效果"时关闭热浪 */
