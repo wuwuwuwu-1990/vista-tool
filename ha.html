@@ -1743,7 +1743,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
       <div class="ttl">
         <h1>HA家庭智能控制系统</h1>
         <div class="sub">
-          <span>V1.0.95</span><span class="badge ro" id="modeBadge">只读</span>
+          <span>V1.0.96</span><span class="badge ro" id="modeBadge">只读</span>
           <span class="badge loc" id="netBadge">本地登录</span>
           <span id="connTxt" style="display:flex;align-items:center;gap:6px">
             <i class="dot" id="connDot"></i><span id="connLabel">未连接</span>
@@ -1936,7 +1936,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
 <script>
 "use strict";
 /* ══════════════════════════════════════════════════════════════
-   HA家庭智能控制系统 · V1.0.95
+   HA家庭智能控制系统 · V1.0.96
    连接 Home Assistant WebSocket：实时展示 + 设备控制。
    只读模式下不发送任何 call_service。
    ══════════════════════════════════════════════════════════════ */
@@ -1965,6 +1965,12 @@ const LS_LOC = "hah_url_loc", LS_REM = "hah_url_rem";
 /* ══════════ V1.0.87：插座通电光环改为静态内圈（去外层圆圈与动画） ══════
    通电仅保留一圈静态绿色实线光环（.pwron::after），去掉扩散波纹 ::before 与全部 @keyframes，
    不再持续动画重绘；断电保持原图标外观。 */
+/* ══════════ V1.0.96：家庭电费卡两张图表改版（去年全年 12 个月 + 今年 12 个月立柱）══════
+   段三：上「近 30 天每日用电」折线取消 → 改「去年全年电费（12 个月，柱顶为电费）」；
+   下「近 14 个月用电」→ 改「今年电费（12 个月，柱顶为电费）」；两者都走 eleSpark(..., "bar")。
+   数据来自同一对实体（后端 state_grid 已改口径：recent_30_daily_ele_list=去年 1~12 月，
+   recent_12_monthly_ele_list=今年 1~12 月；当月未出账 cost=0 不标价，未到月份 ele=0 空槽）。
+   eleSpark 柱状分支对 ele=0 的月份不画 1px 矮柱、只留月份标签。 */
 /* ══════════ V1.0.95：电热毯三根热气改为空调开态同款做法（图标内嵌 SMIL 虚线流动）══════
    按用户口径：撤掉 V1.0.94 的 3 张热气叠加层（电热毯-热气1/2/3）与 CSS translateX 飘动；
    三根热气回到 电热毯-开.svg 原位，每根 path 加 stroke-dasharray="9 7" + 内嵌
@@ -5447,13 +5453,16 @@ function eleSpark(data, mode){
     const bw = Math.max(4, iw / data.length * 0.62);
     data.forEach((it, i)=>{
       const x = PL + iw * (i + 0.5) / data.length - bw/2;
-      const h = Math.max(1, (vals[i] / mx) * ih);
-      s += '<rect x="'+x.toFixed(1)+'" y="'+(PT+ih-h).toFixed(1)+'" width="'+bw.toFixed(1)+
-           '" height="'+h.toFixed(1)+'" rx="2" fill="'+col+'" opacity=".88"/>';
       const c = Number(it.cost);
-      if(isFinite(c) && c > 0)
-        s += '<text x="'+(x+bw/2).toFixed(1)+'" y="'+(PT+ih-h-3).toFixed(1)+'" text-anchor="middle"'+
-             ' font-size="7.5" fill="currentColor" opacity=".55">'+Math.round(c)+'</text>';
+      /* V1.0.96：0 值月份（今年未到的月份 / 无数据）不画 1px 矮柱，只保留月份标签 */
+      if(vals[i] > 0){
+        const h = Math.max(1, (vals[i] / mx) * ih);
+        s += '<rect x="'+x.toFixed(1)+'" y="'+(PT+ih-h).toFixed(1)+'" width="'+bw.toFixed(1)+
+             '" height="'+h.toFixed(1)+'" rx="2" fill="'+col+'" opacity=".88"/>';
+        if(isFinite(c) && c > 0)
+          s += '<text x="'+(x+bw/2).toFixed(1)+'" y="'+(PT+ih-h-3).toFixed(1)+'" text-anchor="middle"'+
+               ' font-size="7.5" fill="currentColor" opacity=".55">'+Math.round(c)+'</text>';
+      }
       /* V1.0.27：12 根柱子全标月份（原来隔一根打一根，读不出连续走势）。
          460 宽的图里 12 个标签只剩约 7px 余量，字号 8 → 7.5 更稳。
          ⚠️ 上面 30 天折线那条 i % 6 是另一条分支，别一起改。 */
@@ -5809,7 +5818,7 @@ function renderAll(){
   }
   host.innerHTML = html;
   document.getElementById("foot").innerHTML =
-    'HA家庭智能控制系统 · V1.0.95 · '+(S.ctl? '可控面板':'只读模式')+' · '+
+    'HA家庭智能控制系统 · V1.0.96 · '+(S.ctl? '可控面板':'只读模式')+' · '+
     (netKind(S.url||"")==="loc" ? '本地登录（局域网）' : '远程登录（公网）')+' · '+
     Object.keys(S.areas).length +' 个区域 / '+ S.states.size +' 个实体<br>'+
     '数据与指令均由 Home Assistant WebSocket 直连，不经过任何第三方服务';
@@ -6947,11 +6956,18 @@ function renderDetail(){
       h += '<div class="dgrid"><div class="t">当月构成'+(monE !== null ? ' · 共 '+num(monE,1)+' 度' : '')+'</div>'+
         '<div style="padding:2px 2px 0">'+sbar+'</div></div>';
 
-      /* 段三：两张趋势图，直接吃 .graph 属性，不再请求一次 */
-      h += '<div class="dgrid"><div class="t">近 30 天每日用电</div>'+
-        '<div class="echart">'+eleSpark(gAttrs("recent_30_daily_ele_list").graph, "line")+'</div></div>'+
-        '<div class="dgrid"><div class="t">近 14 个月用电（柱顶为当月电费）</div>'+
-        '<div class="echart">'+eleSpark(gAttrs("recent_12_monthly_ele_list").graph, "bar")+'</div></div>';
+      /* 段三：两张年度立柱图（V1.0.96）——
+         上=去年全年 12 个月电费，下=今年 12 个月电费（柱顶为电费，当月未出账不标价）。
+         数据仍吃 .graph 属性，不再请求一次；两个旧实体在后端已改口径：
+         recent_30_daily_ele_list → 去年 1~12 月；recent_12_monthly_ele_list → 今年 1~12 月。 */
+      const lyList = gAttrs("recent_30_daily_ele_list").graph || [];
+      const tyList = gAttrs("recent_12_monthly_ele_list").graph || [];
+      const lyYear = (lyList[0] && String(lyList[0].month || "").slice(0,4)) || "";
+      const tyYear = (tyList[0] && String(tyList[0].month || "").slice(0,4)) || "";
+      h += '<div class="dgrid"><div class="t">去年全年电费'+(lyYear ? '（'+lyYear+' 年 12 个月，柱顶为电费）' : '')+'</div>'+
+        '<div class="echart">'+eleSpark(lyList, "bar")+'</div></div>'+
+        '<div class="dgrid"><div class="t">今年电费'+(tyYear ? '（'+tyYear+' 年 12 个月，柱顶为电费）' : '')+'</div>'+
+        '<div class="echart">'+eleSpark(tyList, "bar")+'</div></div>';
 
       /* 段四：明细。
          · 「年度累计电费」已删：它和段一「年度电费」是同一个 year_ele_cost（2115.54），
