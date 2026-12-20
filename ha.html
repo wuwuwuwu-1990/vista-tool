@@ -654,6 +654,15 @@ html[data-mode="dark"] .seg2 button[data-k="rem"][aria-pressed="true"] b{color:#
 .dgrid .t,.blwrap .t{font-size:11.5px;font-weight:600;color:var(--text2);margin-bottom:8px;letter-spacing:.02em}
 /* V1.0.97：电热毯档位按钮（2×3），每格「N 档 / 约 XX℃」，当前档高亮暖橙 */
 .blwrap{margin-top:12px}
+/* V1.0.98：电热毯 A/B 区页签（AB区 / A区 / B区）+ 目标档位提示 */
+.bltabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:3px;margin-bottom:8px;
+  background:rgba(120,120,128,.12);border-radius:11px}
+.bltab{height:28px;border:0;background:transparent;border-radius:8px;font-family:inherit;
+  font-size:12px;font-weight:600;color:var(--text2);cursor:pointer;transition:.14s}
+.bltab:hover{color:var(--text)}
+.bltab.on{background:var(--card-solid,#fff);color:#e07a16;box-shadow:0 1px 3px rgba(0,0,0,.10)}
+html[data-mode="dark"] .bltab.on{background:rgba(255,255,255,.14);color:#ffb056;box-shadow:none}
+.blhint{font-size:11.5px;color:var(--text2);margin-bottom:8px;line-height:1.45}
 .blgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .blbtn{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;line-height:1.2;
   border:1px solid var(--line2);background:rgba(120,120,128,.10);border-radius:11px;
@@ -1760,7 +1769,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
       <div class="ttl">
         <h1>HA家庭智能控制系统</h1>
         <div class="sub">
-          <span>V1.0.97</span><span class="badge ro" id="modeBadge">只读</span>
+          <span>V1.0.98</span><span class="badge ro" id="modeBadge">只读</span>
           <span class="badge loc" id="netBadge">本地登录</span>
           <span id="connTxt" style="display:flex;align-items:center;gap:6px">
             <i class="dot" id="connDot"></i><span id="connLabel">未连接</span>
@@ -1953,7 +1962,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
 <script>
 "use strict";
 /* ══════════════════════════════════════════════════════════════
-   HA家庭智能控制系统 · V1.0.97
+   HA家庭智能控制系统 · V1.0.98
    连接 Home Assistant WebSocket：实时展示 + 设备控制。
    只读模式下不发送任何 call_service。
    ══════════════════════════════════════════════════════════════ */
@@ -1982,6 +1991,15 @@ const LS_LOC = "hah_url_loc", LS_REM = "hah_url_rem";
 /* ══════════ V1.0.87：插座通电光环改为静态内圈（去外层圆圈与动画） ══════
    通电仅保留一圈静态绿色实线光环（.pwron::after），去掉扩散波纹 ::before 与全部 @keyframes，
    不再持续动画重绘；断电保持原图标外观。 */
+/* ══════ V1.0.98：电热毯 A/B 分区档位 + 茶吧机锁定时按键放行 ══════
+   ① 电热毯：米家同款页签 AB区 / A区 / B区（data-bltab，S.blTab），下方 2×3 档位按钮带参考温度；
+      分区档位来自 MIoT 自定义服务 custom.a_b_gears（siid 6 piid 2，"A-B" 如 "1-1"），集成无实体，
+      前端直接调 xiaomi_miot.get_properties(return_response) 读、xiaomi_miot.set_property 写；
+      AB区 点档位写 n-n，A区 写 n-b，B区 写 a-n。写入后 0.7s 回读；失败回滚并重读。
+      15s 心跳：弹窗打开在电热毯上 9s TTL、平时 28s TTL；onState 电热毯开关/heat_level 变化清缓存重读。
+      设备卡状态行：A==B「1 档 约30℃」，A!=B「A1档/B2档 约30/34℃」。
+   ② 茶吧机：全局只读锁定下 4 个 script.cha_ba_ji_* 按键仍可执行（callService opts.quietRO，不弹误导提示）；
+      仅限 .card.acts4 内 tea 脚本，其他按钮/设备照旧拦截。 */
 /* ══════ V1.0.97：电热毯档位进卡片 + 商家参考温度表 ══════
    档位实体 select.xiaomi_mj7_8700_heat_level（Level1~Level6）；商家参考温度（实验室加盖被子测得，实际受室温/被子厚度影响）：
    1档30℃ / 2档34℃ / 3档38℃ / 4档42℃ / 5档46℃ / 6档50℃。
@@ -2106,7 +2124,9 @@ const S = {
   ctl: true,                  // 可控模式（顶栏解锁，持久到关页面）
   pctl: false,                // 弹窗级临时解锁：只对当前这个弹窗有效，关窗即失效
   detailEid: null,            // 当前详情面板实体
-  busy: new Set()             // 正在执行指令的实体，避免重复点击
+  busy: new Set(),            // 正在执行指令的实体，避免重复点击
+  blGear: null,               // V1.0.98：电热毯 A/B 档位缓存 {eid, a, b, ts}
+  blTab: "AB"                 // V1.0.98：电热毯弹窗当前页签 AB / A / B
 };
 
 /* ── 图标库 ── */
@@ -2255,10 +2275,11 @@ function selCN(v){
    档位实体 select.xiaomi_mj7_8700_heat_level，state 为 Level1~Level6（另有 Off）；
    商家（小米京东自营旗舰店）给的参考温度：实验室环境下加盖被子测得，实际受室温、被子厚度影响。 */
 const BLANKET_LEVELS = [
-  {v:"Level1", t:"1 档", c:30}, {v:"Level2", t:"2 档", c:34}, {v:"Level3", t:"3 档", c:38},
-  {v:"Level4", t:"4 档", c:42}, {v:"Level5", t:"5 档", c:46}, {v:"Level6", t:"6 档", c:50}
+  {v:"Level1", n:1, t:"1 档", c:30}, {v:"Level2", n:2, t:"2 档", c:34}, {v:"Level3", n:3, t:"3 档", c:38},
+  {v:"Level4", n:4, t:"4 档", c:42}, {v:"Level5", n:5, t:"5 档", c:46}, {v:"Level6", n:6, t:"6 档", c:50}
 ];
 const BLANKET_NOTE = "参考温度为实验室环境下加盖被子测得，实际使用会因室温、被子厚度等有所差异";
+const BLANKET_GEAR_FIELD = "custom.a_b_gears";
 /* 由 switch.*_electric_blanket 找同设备的档位 select：实体 ID 只是把后缀换掉
    （switch.xiaomi_mj7_8700_electric_blanket -> select.xiaomi_mj7_8700_heat_level）；
    换型号只要后缀仍是 _electric_blanket / _heat_level 就自动生效，不写死整串 ID。 */
@@ -2275,6 +2296,83 @@ function blanketSelOf(swEid){
 function blanketLevel(selEid){
   const v = String(((S.states.get(selEid) || {}).state) || "");
   return BLANKET_LEVELS.find(x=> x.v === v) || null;
+}
+function blanketLv(n){ return BLANKET_LEVELS.find(x=> x.n === Number(n)) || null; }
+
+/* ══════════ V1.0.98：电热毯 A/B 分区档位（MIoT custom.a_b_gears）══════════
+   设备规格 xiaomi.blanket.mj7 的分区档位在非标准服务 custom：siid 6 / piid 2（a-b-gears），
+   字符串、可读可写，格式 "A-B"（各 0~6，如 "1-1"）。xiaomi_miot 集成没给它建实体，
+   所以直接走服务：读 get_properties(return_response)，写 set_property。 */
+function parseBlGears(v){
+  const m = /^\s*([0-6])\s*-\s*([0-6])\s*$/.exec(String(v == null ? "" : v));
+  return m ? {a:+m[1], b:+m[2]} : null;
+}
+/* 同步取值：优先最近一次 MIoT 读数（S.blGear），没读过时退回单一 select 档位（A/B 同档） */
+function blanketGearsOf(selEid){
+  const g = S.blGear;
+  if(g && g.eid === selEid && isFinite(g.a) && isFinite(g.b)) return {a:g.a, b:g.b};
+  const bl = blanketLevel(selEid);
+  return bl ? {a:bl.n, b:bl.n} : null;
+}
+function blanketSwOf(selEid){
+  const sw = String(selEid || "").replace(/^select\./, "switch.").replace(/_heat_level$/, "_electric_blanket");
+  return S.states.has(sw) ? sw : null;
+}
+function blanketRefreshUI(selEid){
+  const sw = blanketSwOf(selEid);
+  if(sw){ try{ patchCard(sw); }catch(e){} }
+  if(S.detailEid && blanketSelOf(S.detailEid) === selEid){
+    const ae = document.activeElement;
+    if(!(ae && ae.tagName === "INPUT" && ae.type === "range")) renderDetail();
+  }
+}
+async function blanketFetchGears(selEid, force){
+  if(!selEid || !S.ws || S.ws.readyState !== 1) return null;
+  if(!force && S.blGear && S.blGear.eid === selEid && Date.now() - S.blGear.ts < 3000){
+    return {a:S.blGear.a, b:S.blGear.b};
+  }
+  try{
+    const r = await call("call_service", {
+      domain:"xiaomi_miot", service:"get_properties", return_response:true,
+      service_data:{entity_id: selEid, mapping:[{siid:6, piid:2}]}
+    });
+    const resp = (r && r.response) || {};
+    const g = parseBlGears(resp[BLANKET_GEAR_FIELD]);
+    if(!g) return null;
+    const prev = S.blGear;
+    S.blGear = {eid: selEid, a:g.a, b:g.b, ts:Date.now()};
+    if(!prev || prev.eid !== selEid || prev.a !== g.a || prev.b !== g.b) blanketRefreshUI(selEid);
+    return g;
+  }catch(e){ return null; }
+}
+async function blanketSetGears(selEid, a, b){
+  if(!selEid || !S.ws || S.ws.readyState !== 1){ toast("连接未就绪"); return false; }
+  try{
+    await call("call_service", {
+      domain:"xiaomi_miot", service:"set_property",
+      service_data:{entity_id: selEid, field:BLANKET_GEAR_FIELD, value: a + "-" + b}
+    });
+    return true;
+  }catch(e){
+    toast("失败：" + (e && e.message ? e.message : e), 3200);
+    return false;
+  }
+}
+/* A/B 档位没有实体推送：弹窗开在电热毯上 9 秒、平时 28 秒轻量读一次；页面不可见/未连不读 */
+function blanketHeartbeat(){
+  if(document.visibilityState !== "visible") return;
+  if(!S.ws || S.ws.readyState !== 1) return;
+  let sel = (S.detailEid && blanketSelOf(S.detailEid)) || null;
+  if(!sel){
+    for(const k of S.states.keys()){
+      if(/^select\..*_heat_level$/.test(k) && blanketSwOf(k)){ sel = k; break; }
+    }
+  }
+  if(!sel) return;
+  const g = S.blGear;
+  const open = !!(S.detailEid && blanketSelOf(S.detailEid) === sel);
+  const ttl = open ? 9000 : 28000;
+  if(!g || g.eid !== sel || Date.now() - g.ts > ttl) blanketFetchGears(sel, true);
 }
 
 function tr(v){
@@ -2686,6 +2784,15 @@ function onState(d){
     const ae = document.activeElement;
     if(!(ae && ae.tagName === "INPUT" && ae.type === "range")) renderDetail();
   }
+  /* V1.0.98：A/B 档位无实体推送 —— 电热毯开关或单一档位一变，就作废旧缓存并主动读一次 */
+  if(blSelOfDetail && d.entity_id === blSelOfDetail){
+    S.blGear = null;
+    setTimeout(()=> blanketFetchGears(blSelOfDetail, true), 350);
+  }
+  if(/electric_blanket$/.test(d.entity_id)){
+    const blSelSw = blanketSelOf(d.entity_id);
+    if(blSelSw) setTimeout(()=>{ if(S.blGear == null || S.blGear.eid === blSelSw) blanketFetchGears(blSelSw, true); }, 500);
+  }
 }
 
 
@@ -3018,8 +3125,9 @@ async function callService(domain, service, data, eid, opts){
      只读状态下必须和电源键一样被拦下，只弹「只读模式 · 先解锁控制」。
      也正因为撤了，opts.silentRO 这条静默分支一并删掉，不留死代码。 */
   if(!canCtl()){
-    if(!(opts && opts.allowRO)){ toast("只读模式 · 先解锁控制"); return false; }
-    toast("户型图临时放行 · 只对本次操作有效");
+    /* V1.0.98：茶吧机四键动作卡在全局锁定下也放行（quietRO：不弹「户型图临时放行」误导提示） */
+    if(!(opts && (opts.allowRO || opts.quietRO))){ toast("只读模式 · 先解锁控制"); return false; }
+    if(!(opts && opts.quietRO)) toast("户型图临时放行 · 只对本次操作有效");
   }
   const body = {domain: domain, service: service};
   if(data && Object.keys(data).length) body.service_data = data;
@@ -4606,6 +4714,11 @@ function openEnt(eid, fromPlan){
   if(!S.states.get(eid)){ toast("还没连上后端，连上后才能看详情"); return; }
   S.pctl = !!fromPlan;            /* 换设备一律重置弹窗临时权限：仅户型图入口自动解锁，其余回只读 */
   S.detailEid = eid;
+  /* V1.0.98：进电热毯弹窗默认回 AB区 页签，并读一次真实 A/B 档位（MIoT custom.a_b_gears） */
+  if(blanketSelOf(eid)){
+    S.blTab = "AB";
+    blanketFetchGears(blanketSelOf(eid), true);
+  }
   renderDetail();
   const m = document.getElementById("mask2");
   if(m) m.classList.add("show");
@@ -5153,9 +5266,15 @@ function stateText(eid){
       return {t: (v === "on" ? (ON[dc] || "开") : (OFF[dc] || "关")), ex: ""};
     }
     case "switch":{
-      /* V1.0.97：电热毯开态直接显示档位 + 参考温度（设备卡状态行） */
+      /* V1.0.98：电热毯开态显示档位 + 参考温度；A/B 同档「1 档 约30℃」，不同档「A1档/B2档 约30/34℃」 */
       const blSel = blanketSelOf(eid);
       if(blSel && v === "on"){
+        const gs = blanketGearsOf(blSel);
+        if(gs){
+          const la = blanketLv(gs.a), lb = blanketLv(gs.b);
+          if(gs.a === gs.b){ if(la) return {t: la.t, ex: "约" + la.c + "℃"}; }
+          else if(la && lb) return {t: "A" + la.n + "档/B" + lb.n + "档", ex: "约" + la.c + "/" + lb.c + "℃"};
+        }
         const bl = blanketLevel(blSel);
         if(bl) return {t: bl.t, ex: "约" + bl.c + "℃"};
       }
@@ -5880,7 +5999,7 @@ function renderAll(){
   }
   host.innerHTML = html;
   document.getElementById("foot").innerHTML =
-    'HA家庭智能控制系统 · V1.0.97 · '+(S.ctl? '可控面板':'只读模式')+' · '+
+    'HA家庭智能控制系统 · V1.0.98 · '+(S.ctl? '可控面板':'只读模式')+' · '+
     (netKind(S.url||"")==="loc" ? '本地登录（局域网）' : '远程登录（公网）')+' · '+
     Object.keys(S.areas).length +' 个区域 / '+ S.states.size +' 个实体<br>'+
     '数据与指令均由 Home Assistant WebSocket 直连，不经过任何第三方服务';
@@ -6398,17 +6517,33 @@ function panelCtl(eid){
   }else{
     /* switch / input_boolean / siren / valve / water_heater… 统一开 / 关两键 */
     h += pair(onNow);
-    /* V1.0.97：电热毯档位直选（2×3 按钮）+ 商家参考温度表 */
+    /* V1.0.98：电热毯 A/B 分区档位（米家同款页签 AB区 / A区 / B区 + 2×3 档位按钮 + 参考温度） */
     const blSel = blanketSelOf(eid);
     if(blSel){
       const blSt = S.states.get(blSel) || {};
       const blCur = String(blSt.state || "");
-      const blLive = blCur !== "unavailable" && blCur !== "unknown";
-      h += '<div class="blwrap"><div class="t">档位（参考温度）</div>'+
+      const blLive = !!blCur && blCur !== "unavailable" && blCur !== "unknown";
+      const gs = blanketGearsOf(blSel);
+      const blTab = (S.blTab === "A" || S.blTab === "B") ? S.blTab : "AB";
+      const ga = gs ? gs.a : -1, gb = gs ? gs.b : -1;
+      const curN = blTab === "AB" ? (ga === gb ? ga : -1) : (blTab === "A" ? ga : gb);
+      const lvTxt = n => (n === 0 ? "关" : (blanketLv(n) ? blanketLv(n).t : "—"));
+      let blHint;
+      if(blTab === "AB") blHint = (ga === gb) ? ("AB区同时 " + lvTxt(ga)) : ("A区 " + lvTxt(ga) + " · B区 " + lvTxt(gb) + "（点下面档位将同时设为同档）");
+      else if(blTab === "A") blHint = "A区 " + lvTxt(ga) + "（B区 " + lvTxt(gb) + "）";
+      else blHint = "B区 " + lvTxt(gb) + "（A区 " + lvTxt(ga) + "）";
+      h += '<div class="blwrap">'+
+        '<div class="t">目标档位</div>'+
+        '<div class="bltabs" role="tablist" aria-label="分区">'+
+          [["AB","AB区"],["A","A区"],["B","B区"]].map(tb=>
+            '<button type="button" role="tab" class="bltab'+(blTab === tb[0] ? ' on' : '')+'"'+
+            ' data-bltab="'+tb[0]+'" aria-selected="'+(blTab === tb[0] ? 'true' : 'false')+'">'+tb[1]+'</button>').join("")+
+        '</div>'+
+        '<div class="blhint">'+esc(blHint)+'</div>'+
         '<div class="blgrid">'+ BLANKET_LEVELS.map(x=>
-          '<button type="button" class="blbtn'+(x.v === blCur ? ' on' : '')+'" data-bl="'+esc(x.v)+'"'+
+          '<button type="button" class="blbtn'+(x.n === curN ? ' on' : '')+'" data-bl="'+x.n+'"'+
           ' data-eid="'+esc(blSel)+'"'+(blLive ? '' : ' disabled')+
-          ' aria-pressed="'+(x.v === blCur ? 'true' : 'false')+'">'+
+          ' aria-pressed="'+(x.n === curN ? 'true' : 'false')+'">'+
           '<b>'+x.t+'</b><span>约 '+x.c+'℃</span></button>').join("")+
         '</div><div class="blnote">'+esc(BLANKET_NOTE)+'</div></div>';
     }
@@ -7464,16 +7599,50 @@ document.addEventListener("click", (ev)=>{
     return;
   }
 
-  /* V1.0.97：电热毯档位按钮 → 直接下发 select.select_option（不再绕选择面板） */
+  /* V1.0.98：电热毯分区页签（只是切换查看/操作对象，不涉只读锁） */
+  const bltabEl = ev.target.closest("[data-bltab]");
+  if(bltabEl){
+    ev.stopPropagation();
+    const bt = bltabEl.getAttribute("data-bltab");
+    S.blTab = (bt === "A" || bt === "B") ? bt : "AB";
+    if(S.detailEid) renderDetail();
+    return;
+  }
+
+  /* V1.0.98：电热毯档位按钮 → 按当前页签只改 A / 只改 B / AB 同时改，写 custom.a_b_gears（"A-B"） */
   const blEl = ev.target.closest("[data-bl]");
   if(blEl){
     ev.stopPropagation();
     if(!canCtl()){ toast("只读模式 · 先解锁控制"); return; }
+    if(blEl.disabled) return;
     const blEid = blEl.getAttribute("data-eid");
-    const blOpt = blEl.getAttribute("data-bl");
-    const bl = BLANKET_LEVELS.find(x=> x.v === blOpt);
-    callService("select", "select_option", {option: blOpt}, blEid).then(ok=>{
-      if(ok && bl) toast("已选 " + bl.t + " · 约" + bl.c + "℃");
+    const n = Number(blEl.getAttribute("data-bl"));
+    const lv = blanketLv(n);
+    const cur = blanketGearsOf(blEid);
+    if(!lv || !cur) return;
+    const tab = (S.blTab === "A" || S.blTab === "B") ? S.blTab : "AB";
+    let na = cur.a, nb = cur.b;
+    if(tab === "AB"){ na = n; nb = n; } else if(tab === "A"){ na = n; } else { nb = n; }
+    if(na === cur.a && nb === cur.b){ toast((tab === "AB" ? "AB区" : tab + "区") + "已是 " + lv.t); return; }
+    if(S.busy.has(blEid)) return;
+    S.busy.add(blEid);
+    S.blGear = {eid: blEid, a: na, b: nb, ts: Date.now()};
+    blanketRefreshUI(blEid);
+    const lvA = blanketLv(na), lvB = blanketLv(nb);
+    let msg;
+    if(tab === "AB") msg = "已选 AB区 " + lv.t + " · 约" + lv.c + "℃";
+    else if(tab === "A") msg = "已选 A区 " + lv.t + " · 约" + lv.c + "℃" + (lvB ? "（B区 " + lvB.t + "）" : "");
+    else msg = "已选 B区 " + lv.t + " · 约" + lv.c + "℃" + (lvA ? "（A区 " + lvA.t + "）" : "");
+    blanketSetGears(blEid, na, nb).then(ok=>{
+      S.busy.delete(blEid);
+      if(ok){
+        toast(msg);
+        setTimeout(()=>{ blanketFetchGears(blEid, true); }, 700);
+      }else{
+        S.blGear = {eid: blEid, a: cur.a, b: cur.b, ts: Date.now()};
+        blanketRefreshUI(blEid);
+        blanketFetchGears(blEid, true);
+      }
     });
     return;
   }
@@ -7532,7 +7701,9 @@ document.addEventListener("click", (ev)=>{
       svcEl.classList.remove("pop"); void svcEl.offsetWidth; svcEl.classList.add("pop");
       setTimeout(()=>{ try{ svcEl.classList.remove("pop"); }catch(e){} }, 460);
     }
-    doService(dom, svc, eid, {allowRO: fromPlanBig});
+    /* V1.0.98：美菱茶吧机四键动作卡（script.cha_ba_ji_*）在全局只读锁定时仍可直接按 */
+    const teaAct = dom === "script" && /^script\.cha_ba_ji_/.test(eid || "") && !!svcEl.closest(".card.acts4");
+    doService(dom, svc, eid, {allowRO: fromPlanBig || teaAct, quietRO: teaAct});
     return;
   }
 
@@ -7652,6 +7823,9 @@ catch(e){ if(mqDark.addListener) mqDark.addListener(()=>{ if(THEME.mode==="auto"
   /* V1.0.30 第 3 条：「上次 · N 分钟前」不是 HA 推状态推出来的，得自己走字。
      30 秒刷一次足够（最小单位是「刚刚」→「1 分钟前」），比每秒重排便宜得多。 */
   setInterval(refreshActsFoot, 30000);
+  /* V1.0.98：电热毯 A/B 档位没有实体推送 → 15 秒心跳（弹窗打开 9s / 平时 28s 才真发一次读） */
+  setInterval(blanketHeartbeat, 15000);
+  setTimeout(blanketHeartbeat, 5000);
   /* 先渲染一次左栏：没连后端时，户型图底图 / 9 个房间名 / 关闭态图标也立刻可见 */
   try{ renderLeft(); }catch(e){ console.warn("left preload", e); }
   try{ initScrollLock(); }catch(e){ console.warn("scroll lock", e); }
