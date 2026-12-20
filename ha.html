@@ -1623,7 +1623,7 @@ html[data-mode="dark"] #maskIsle .ir.ba>i{background:#5b6472}
 @keyframes brLamp{0%,100%{filter:brightness(1)}50%{filter:brightness(1.10)}}
 
 /* 关态与未点亮的灯一律不动 */
-.planel:not(.lampon):not(.acrun):not(.pwron)::after,.planel:not(.lampon):not(.acrun):not(.pwron)::before{content:none}
+.planel:not(.lampon):not(.acrun):not(.pwron):not(.blanketon)::after,.planel:not(.lampon):not(.acrun):not(.pwron):not(.blanketon)::before{content:none}
 
 /* 系统"减少动态效果"时关闭呼吸 */
 @media (prefers-reduced-motion: reduce){
@@ -1660,6 +1660,35 @@ html[data-mode="dark"] #maskIsle .ir.ba>i{background:#5b6472}
 @media (prefers-reduced-motion: reduce){
   .planel.acrun::after,.planel.acrun::before,.planel.acrun>img{animation:none}
   .planel.acrun::before{content:none}
+}
+</style>
+<style>
+/* ===== V1.0.93：电热毯开启（暖橙呼吸 + 热浪上浮，与空调制热同源；周期 2s） ===== */
+.planel.blanketon{--bkA:255,200,136;--bkB:255,172,96}
+/* 第一层：图标底层暖光柔光呼吸 */
+.planel.blanketon::after{
+  content:"";position:absolute;inset:6%;border-radius:50%;pointer-events:none;z-index:0;
+  background:radial-gradient(circle closest-side,rgba(var(--bkA),0) 44%,rgba(var(--bkA),.34) 72%,rgba(var(--bkB),0) 100%);
+  animation:bkGlow var(--brDur) ease-in-out infinite;
+}
+/* 第二层：热浪椭圆环从被面向上升起并淡出（呼应图标内三缕热气） */
+.planel.blanketon::before{
+  content:"";position:absolute;left:24%;right:24%;top:44%;height:20%;border-radius:50%;pointer-events:none;z-index:2;
+  border:2.4px solid rgba(255,232,190,.95);
+  box-shadow:0 0 8px rgba(255,170,86,.8),inset 0 0 6px rgba(255,196,120,.5);
+  animation:bkRise var(--brDur) cubic-bezier(.3,.5,.45,1) infinite;
+}
+/* 第三层：毯体本身微微提亮 */
+.planel.blanketon>img{position:relative;z-index:1;animation:bkLamp var(--brDur) ease-in-out infinite}
+
+@keyframes bkGlow{0%,100%{opacity:.05}50%{opacity:.9}}
+@keyframes bkRise{0%{opacity:0;transform:translateY(16%) scale(.68)}16%{opacity:.95}62%{opacity:.62}100%{opacity:0;transform:translateY(-190%) scale(1.06)}}
+@keyframes bkLamp{0%,100%{filter:brightness(1)}50%{filter:brightness(1.06)}}
+
+/* 系统"减少动态效果"时关闭热浪 */
+@media (prefers-reduced-motion: reduce){
+  .planel.blanketon::after,.planel.blanketon::before,.planel.blanketon>img{animation:none}
+  .planel.blanketon::before{content:none}
 }
 </style>
 
@@ -1732,7 +1761,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
       <div class="ttl">
         <h1>HA家庭智能控制系统</h1>
         <div class="sub">
-          <span>V1.0.92</span><span class="badge ro" id="modeBadge">只读</span>
+          <span>V1.0.93</span><span class="badge ro" id="modeBadge">只读</span>
           <span class="badge loc" id="netBadge">本地登录</span>
           <span id="connTxt" style="display:flex;align-items:center;gap:6px">
             <i class="dot" id="connDot"></i><span id="connLabel">未连接</span>
@@ -1925,7 +1954,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
 <script>
 "use strict";
 /* ══════════════════════════════════════════════════════════════
-   HA家庭智能控制系统 · V1.0.92
+   HA家庭智能控制系统 · V1.0.93
    连接 Home Assistant WebSocket：实时展示 + 设备控制。
    只读模式下不发送任何 call_service。
    ══════════════════════════════════════════════════════════════ */
@@ -1954,6 +1983,11 @@ const LS_LOC = "hah_url_loc", LS_REM = "hah_url_rem";
 /* ══════════ V1.0.87：插座通电光环改为静态内圈（去外层圆圈与动画） ══════
    通电仅保留一圈静态绿色实线光环（.pwron::after），去掉扩散波纹 ::before 与全部 @keyframes，
    不再持续动画重绘；断电保持原图标外观。 */
+/* ══════════ V1.0.93：主卧电热毯图标开态动态效果（方案 A：暖橙呼吸 + 热浪上浮）══════
+   触发：switch.xiaomi_mj7_8700_electric_blanket 的 state == on → 图标追加 .blanketon；关态保持灰蓝静态。
+   三层动画（与空调制热同源暖色 255,200,136 / 255,172,96，周期 --brDur: 2s）：
+   ::after 底层暖光柔光呼吸、::before 热浪椭圆环自被面向上升起淡出、>img 毯体微亮 1.06。
+   熄灯总规则补 :not(.blanketon) 放行；带 prefers-reduced-motion 关闭；不套圆盘裁切。 */
 /* ══════════ V1.0.92：主卧户型图新增「电热毯」图标（18.7% / 22.5%，点击弹详情）══════
    主卧米家智能双人电热毯 switch.xiaomi_mj7_8700_electric_blanket，新增 v3 风格
    「电热毯-开 / 电热毯-关」两张图标并内联进 RES_PLAN；PLAN_ELS 条目无 tap
@@ -4432,6 +4466,8 @@ function planThumbHTML(){
     /* V1.0.79：空调开机（heat/cool/fan_only/dry/auto…）→ 水波纹；制热暖色，其余冷色 */
     const acOn = /^climate\./.test(e.e || "") && !!v && v !== "off" && v !== "unavailable" && v !== "unknown";
     const acWarm = acOn && (v === "heat" || v === "heat_cool" || v === "auto");
+    /* V1.0.93：电热毯开启（switch -> on）→ 暖橙呼吸 + 热浪上浮；关态静止 */
+    const blanketOn = /electric_blanket$/.test(e.e || "") && v === "on";
     /* V1.0.85：插座（si 图标名带「插座」）开/关强对比：开=绿光环，关=压暗去色 */
     const isSock = !!(e.si && e.si.on && String(e.si.on).indexOf("插座") >= 0);
     const sockCls = isSock ? (v === "on" ? "pwron" : "pwroff") : "";
@@ -4439,7 +4475,7 @@ function planThumbHTML(){
     const dom = (e.e || "").split(".")[0];
     const canToggle = hasEnt && e.tap && CTL_DOMAIN.has(dom);
     const tip = planTipOf(e);
-    icons += '<div class="planel' + (canToggle ? ' tap' : '') + (lit ? " dksh" : "") + (e.cam ? " camrot" : "") + (e.cam && /摄像头A-(开|录)/.test(src) ? " camspin" : "") + (lampOn ? " lampon" : "") + (lampRect ? " lamprect" : "") + (lampPend ? " pend" : "") + (acOn ? " acrun" : "") + (acWarm ? " acwarm" : "") + (sockCls ? " " + sockCls : "") + '"' +
+    icons += '<div class="planel' + (canToggle ? ' tap' : '') + (lit ? " dksh" : "") + (e.cam ? " camrot" : "") + (e.cam && /摄像头A-(开|录)/.test(src) ? " camspin" : "") + (lampOn ? " lampon" : "") + (lampRect ? " lamprect" : "") + (lampPend ? " pend" : "") + (acOn ? " acrun" : "") + (acWarm ? " acwarm" : "") + (blanketOn ? " blanketon" : "") + (sockCls ? " " + sockCls : "") + '"' +
       (canToggle ? ' data-svc="' + esc(dom) + "|" + toggleSvc(dom) + '"' : '') +
       (hasEnt ? ' data-eid="' + esc(e.e) + '"' : '') +
       (tip ? ' data-tip="' + esc(tip) + '"' : '') +
@@ -4469,6 +4505,8 @@ function planBigHTML(){
     /* V1.0.79：空调开机（heat/cool/fan_only/dry/auto…）→ 水波纹；制热暖色，其余冷色 */
     const acOn = /^climate\./.test(e.e || "") && !!v && v !== "off" && v !== "unavailable" && v !== "unknown";
     const acWarm = acOn && (v === "heat" || v === "heat_cool" || v === "auto");
+    /* V1.0.93：电热毯开启（switch -> on）→ 暖橙呼吸 + 热浪上浮；关态静止 */
+    const blanketOn = /electric_blanket$/.test(e.e || "") && v === "on";
     /* V1.0.85：插座（si 图标名带「插座」）开/关强对比：开=绿光环，关=压暗去色 */
     const isSock = !!(e.si && e.si.on && String(e.si.on).indexOf("插座") >= 0);
     const sockCls = isSock ? (v === "on" ? "pwron" : "pwroff") : "";
@@ -4478,7 +4516,7 @@ function planBigHTML(){
        真正的权限校验在 callService 里按「是否来自大屏」单独放行 */
     const canToggle = hasEnt && e.tap && CTL_DOMAIN.has(dom);
     const tip = planTipOf(e);
-    icons += '<div class="planel' + (canToggle ? ' tap' : '') + (lit ? ' dksh' : '') + (e.cam ? ' camrot' : '') + (e.cam && /摄像头A-(开|录)/.test(src) ? ' camspin' : '') + (lampOn ? ' lampon' : '') + (lampRect ? ' lamprect' : '') + (lampPend ? ' pend' : '') + (acOn ? ' acrun' : '') + (acWarm ? ' acwarm' : '') + (sockCls ? ' ' + sockCls : '') + '"' +
+    icons += '<div class="planel' + (canToggle ? ' tap' : '') + (lit ? ' dksh' : '') + (e.cam ? ' camrot' : '') + (e.cam && /摄像头A-(开|录)/.test(src) ? ' camspin' : '') + (lampOn ? ' lampon' : '') + (lampRect ? ' lamprect' : '') + (lampPend ? ' pend' : '') + (acOn ? ' acrun' : '') + (acWarm ? ' acwarm' : '') + (blanketOn ? ' blanketon' : '') + (sockCls ? ' ' + sockCls : '') + '"' +
       (canToggle ? ' data-svc="' + esc(dom) + "|" + toggleSvc(dom) + '"' : '') +
       (hasEnt ? ' data-eid="' + esc(e.e) + '"' : '') +
       (tip ? ' data-tip="' + esc(tip) + '"' : '') +
@@ -5777,7 +5815,7 @@ function renderAll(){
   }
   host.innerHTML = html;
   document.getElementById("foot").innerHTML =
-    'HA家庭智能控制系统 · V1.0.92 · '+(S.ctl? '可控面板':'只读模式')+' · '+
+    'HA家庭智能控制系统 · V1.0.93 · '+(S.ctl? '可控面板':'只读模式')+' · '+
     (netKind(S.url||"")==="loc" ? '本地登录（局域网）' : '远程登录（公网）')+' · '+
     Object.keys(S.areas).length +' 个区域 / '+ S.states.size +' 个实体<br>'+
     '数据与指令均由 Home Assistant WebSocket 直连，不经过任何第三方服务';
