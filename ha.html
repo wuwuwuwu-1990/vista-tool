@@ -1773,7 +1773,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
       <div class="ttl">
         <h1>HA家庭智能控制系统</h1>
         <div class="sub">
-          <span>V1.0.99</span><span class="badge ro" id="modeBadge">只读</span>
+          <span>V1.0.100</span><span class="badge ro" id="modeBadge">只读</span>
           <span class="badge loc" id="netBadge">本地登录</span>
           <span id="connTxt" style="display:flex;align-items:center;gap:6px">
             <i class="dot" id="connDot"></i><span id="connLabel">未连接</span>
@@ -1966,7 +1966,7 @@ html[data-mode="dark"] #maskLoc .panel{background-color:#1c1f26;background-image
 <script>
 "use strict";
 /* ══════════════════════════════════════════════════════════════
-   HA家庭智能控制系统 · V1.0.99
+   HA家庭智能控制系统 · V1.0.100
    连接 Home Assistant WebSocket：实时展示 + 设备控制。
    只读模式下不发送任何 call_service。
    ══════════════════════════════════════════════════════════════ */
@@ -1995,6 +1995,12 @@ const LS_LOC = "hah_url_loc", LS_REM = "hah_url_rem";
 /* ══════════ V1.0.87：插座通电光环改为静态内圈（去外层圆圈与动画） ══════
    通电仅保留一圈静态绿色实线光环（.pwron::after），去掉扩散波纹 ::before 与全部 @keyframes，
    不再持续动画重绘；断电保持原图标外观。 */
+/* ══════ V1.0.100：海信电视卡全局锁定下按键放行（同美菱茶吧机）══════
+   海信电视卡片（.card.tvcard）卡面 4 键（电源/主页/返回/静音）与详情弹窗 .tvrc 的 12 键遥控
+   都是 button.hai_xin_dian_shi_* 实体（data-svc="button|press"）。全局只读锁定时仍可点击下发，
+   走 callService 的 allowRO + quietRO（不弹「户型图临时放行」提示）；
+   放行范围仅限 .card.tvcard / .tvrc 内的海信电视 button 实体，详情里的 media_player 播放控制、
+   音量滑块以及其他设备的按钮照旧被只读锁拦截。 */
 /* ══════ V1.0.98：电热毯 A/B 分区档位 + 茶吧机锁定时按键放行 ══════
    ① 电热毯：米家同款页签 AB区 / A区 / B区（data-bltab，S.blTab），下方 2×3 档位按钮带参考温度；
       分区档位来自 MIoT 自定义服务 custom.a_b_gears（siid 6 piid 2，"A-B" 如 "1-1"），集成无实体，
@@ -3230,7 +3236,8 @@ async function callService(domain, service, data, eid, opts){
      只读状态下必须和电源键一样被拦下，只弹「只读模式 · 先解锁控制」。
      也正因为撤了，opts.silentRO 这条静默分支一并删掉，不留死代码。 */
   if(!canCtl()){
-    /* V1.0.98：茶吧机四键动作卡在全局锁定下也放行（quietRO：不弹「户型图临时放行」误导提示） */
+    /* V1.0.98：茶吧机四键动作卡在全局锁定下也放行（quietRO：不弹「户型图临时放行」误导提示）
+       V1.0.100：海信电视卡（卡面 4 键 + 弹窗 12 键遥控）同样走 quietRO 放行 */
     if(!(opts && (opts.allowRO || opts.quietRO))){ toast("只读模式 · 先解锁控制"); return false; }
     if(!(opts && opts.quietRO)) toast("户型图临时放行 · 只对本次操作有效");
   }
@@ -5889,8 +5896,28 @@ function tvButtonHTML(a, cls){
   return '<button type="button"'+(cls ? ' class="'+cls+'"' : '')+' data-svc="button|press"'+
          ' data-eid="'+esc(a.eid)+'" title="'+esc(nameOf(a.eid) || a.label)+'">'+esc(a.label)+'</button>';
 }
+/* 完整 12 键遥控（V1.0.100 抽成公共函数）：panelCtl 正常态与只读锁定态共用。
+   仅当同设备存在同名 button 组（>=4 键）时返回非空，别的播放器不受影响。
+   左栏功能键（含音量±），右栏十字方向盘 —— 按真遥控器的位置摆，盲按才对得上。 */
+function tvRcHTML(eid){
+  const rcKeys = tvKeysOf(eid);
+  if(rcKeys.length < 4) return '';
+  const base = eid.replace(/^media_player\./, "button.") + "_";
+  const pick = (s)=> rcKeys.find(x=> x.eid === base + s);
+  const fn = ["dian_yuan","jing_yin","zhu_ye","fan_hui","cai_dan","yin_liang_jian","yin_liang_jia"]
+             .map(pick).filter(Boolean);
+  const dp = [["shang","u"],["zuo","l"],["que_ding","o"],["you","r"],["xia","d"]]
+             .map(([s, c])=>{ const a = pick(s); return a ? {a, c} : null; })
+             .filter(Boolean);
+  return '<div class="tvrc">'+
+    '<div class="fn">'+ fn.map(a=> tvButtonHTML(a, a.label === "菜单" ? "w2" : "")).join("") +'</div>'+
+    (dp.length ? '<div class="dpad">'+ dp.map(x=>
+        '<button type="button" data-svc="button|press" data-eid="'+esc(x.a.eid)+'"'+
+        ' class="'+x.c+'" title="'+esc(x.a.label)+'">'+esc(x.a.label)+'</button>').join("") +'</div>' : '')+
+  '</div>';
+}
 /* 卡面 4 键；容器带 data-eid 让「点空白」能落到 openEnt(电视)，
-   详情里再给完整 12 键（见 ctlHTML 的 media_player 分支）。 */
+   详情里再给完整 12 键（见 panelCtl 的 media_player 分支 / 锁定态 tvRcHTML）。 */
 function tvCardHTML(card){
   const keys = card.tv || [];
   return '<div class="card tvcard actcard" data-key="'+esc(card.key)+'"'+
@@ -6117,7 +6144,7 @@ function renderAll(){
   }
   host.innerHTML = html;
   document.getElementById("foot").innerHTML =
-    'HA家庭智能控制系统 · V1.0.99 · '+(S.ctl? '可控面板':'只读模式')+' · '+
+    'HA家庭智能控制系统 · V1.0.100 · '+(S.ctl? '可控面板':'只读模式')+' · '+
     (netKind(S.url||"")==="loc" ? '本地登录（局域网）' : '远程登录（公网）')+' · '+
     Object.keys(S.areas).length +' 个区域 / '+ S.states.size +' 个实体<br>'+
     '数据与指令均由 Home Assistant WebSocket 直连，不经过任何第三方服务';
@@ -6522,7 +6549,12 @@ function panelCtl(eid){
      男主 / 女主弹窗里会凭空冒出一个解锁按钮（用户 2026-11-11 指出） */
   if(!CTL_DOMAIN.has(dom)) return '';
   if(!ok) return '<div class="rolock">设备当前不可用，无法下发指令</div>';
-  if(!canCtl()) return '<div class="rolock">当前为只读模式，控制已锁定<button data-act="unlock">解锁</button></div>';
+  if(!canCtl()){
+    /* V1.0.100：海信电视弹窗在全局只读锁定下仍显示 12 键遥控（.tvrc，button.hai_xin_dian_shi_* 可点）；
+       其余控制（播放/暂停/停止/音量）照旧锁死，解锁后恢复。其他设备仍只显示解锁条。 */
+    const tvRcLocked = tvRcHTML(eid);
+    return '<div class="rolock">当前为只读模式，控制已锁定<button data-act="unlock">解锁</button></div>' + tvRcLocked;
+  }
 
   /* 开 / 关两键：按当前 state 决定哪个实心（之前 pri 写死在 turn_on 上，
      开着的时候「开」还是蓝的、「关」是灰的，看不出当前状态） */
@@ -6609,24 +6641,8 @@ function panelCtl(eid){
         '<div class="sld"><input type="range" min="0" max="100" step="1" value="'+v+'" '+
         'data-sld="media_player|volume_set|volume_level" data-eid="'+esc(eid)+'" data-scale="0.01" data-unit="%"></div></div>';
     }
-    /* 电视完整遥控（V1.0.33）：同设备存在同名 button 组时才出现，别的播放器不受影响。
-       左栏功能键（含音量±），右栏十字方向盘 —— 按真遥控器的位置摆，盲按才对得上。 */
-    const rcKeys = tvKeysOf(eid);
-    if(rcKeys.length >= 4){
-      const base = eid.replace(/^media_player\./, "button.") + "_";
-      const pick = (s)=> rcKeys.find(x=> x.eid === base + s);
-      const fn = ["dian_yuan","jing_yin","zhu_ye","fan_hui","cai_dan","yin_liang_jian","yin_liang_jia"]
-                 .map(pick).filter(Boolean);
-      const dp = [["shang","u"],["zuo","l"],["que_ding","o"],["you","r"],["xia","d"]]
-                 .map(([s, c])=>{ const a = pick(s); return a ? {a, c} : null; })
-                 .filter(Boolean);
-      h += '<div class="tvrc">'+
-        '<div class="fn">'+ fn.map(a=> tvButtonHTML(a, a.label === "菜单" ? "w2" : "")).join("") +'</div>'+
-        (dp.length ? '<div class="dpad">'+ dp.map(x=>
-            '<button type="button" data-svc="button|press" data-eid="'+esc(x.a.eid)+'"'+
-            ' class="'+x.c+'" title="'+esc(x.a.label)+'">'+esc(x.a.label)+'</button>').join("") +'</div>' : '')+
-      '</div>';
-    }
+    /* 电视完整遥控（V1.0.33）：提取为 tvRcHTML，正常态与只读锁定态共用 */
+    h += tvRcHTML(eid);
   }else if(dom==="lock"){
     const locked = st.state === "locked";
     h += '<div class="ctlrow">'+
@@ -7875,7 +7891,10 @@ document.addEventListener("click", (ev)=>{
     }
     /* V1.0.98：美菱茶吧机四键动作卡（script.cha_ba_ji_*）在全局只读锁定时仍可直接按 */
     const teaAct = dom === "script" && /^script\.cha_ba_ji_/.test(eid || "") && !!svcEl.closest(".card.acts4");
-    doService(dom, svc, eid, {allowRO: fromPlanBig || teaAct, quietRO: teaAct});
+    /* V1.0.100：海信电视卡（卡面 4 键 + 弹窗 12 键遥控，button.hai_xin_dian_shi_*）在全局只读锁定时也可直接按 */
+    const tvAct = dom === "button" && /^button\.hai_xin_dian_shi_/.test(eid || "") &&
+                  (!!svcEl.closest(".card.tvcard") || !!svcEl.closest(".tvrc"));
+    doService(dom, svc, eid, {allowRO: fromPlanBig || teaAct || tvAct, quietRO: teaAct || tvAct});
     return;
   }
 
